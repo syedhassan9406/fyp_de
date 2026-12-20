@@ -1,0 +1,41 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: #F5F7F6;
+  --green: #0F4C3A;
+  --ink: #12201B;
+  --muted: #4F625A;
+  --line: #D5DDD8;
+  --mist: #E4EFE9;
+  --accent: #F2A900;
+  --error: #B42318;
+  --result-frame: #0C3B2E;
+}
+
+@layer base {
+  body {
+    background-color: var(--bg);
+    color: var(--ink);
+    font-family: "Source Sans 3", system-ui, sans-serif;
+    font-size: 17px;
+    line-height: 1.6;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: "Source Serif 4", Georgia, serif;
+    color: var(--ink);
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--green);
+    outline-offset: 2px;
+  }
+}
+
+/* Override focus outline on dark green top bar so it stays clearly visible */
+header *:focus-visible {
+  outline: 2px solid #FFFFFF;
+  outline-offset: 2px;
+}

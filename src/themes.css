@@ -1,0 +1,45 @@
+/* Chalkboard (default) and Light Grid-Paper theme tokens */
+
+:root {
+  --bg: #1F3B34;
+  --surface: #27483F;
+  --surface-alt: #1A332D;
+  --border: rgba(236, 239, 230, 0.18);
+  --text: #ECEFE6;
+  --text-muted: #B8C4BC;
+  --accent: #E6C84F;
+  --accent-text: #1A2E29;
+  --accent-2: #8DB6DC;
+  --highlight: #E6C84F;
+  --error: #E0796B;
+  --focus-ring: #E6C84F;
+}
+
+[data-theme="light"] {
+  --bg: #F7F8F5;
+  --surface: #FFFFFF;
+  --surface-alt: #EFF1EC;
+  --border: #CBD2C8;
+  --text: #1B2A41;
+  --text-muted: #4A5B70;
+  --accent: #2B54D6;
+  --accent-text: #FFFFFF;
+  --accent-2: #2B54D6;
+  --highlight: #FFE35C;
+  --error: #B3382C;
+  --focus-ring: #FFE35C;
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: "Public Sans", system-ui, sans-serif;
+}
+
+[data-theme="light"] body {
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(to right, rgba(203, 210, 200, 0.35) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(203, 210, 200, 0.35) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
