@@ -1,7 +1,8 @@
 import { HealthResponse, JobResponse, ToolType } from "./types";
 
-export const API_BASE =
-  import.meta.env.VITE_API_URL?.replace(/\/+$/, "") || "http://localhost:8000";
+export const API = (
+  import.meta.env.VITE_API_URL || "http://localhost:8000"
+).replace(/\/+$/, "");
 
 const TOKEN_KEY = "eduai-token";
 
@@ -61,7 +62,7 @@ async function parseJsonOrThrow<T>(res: Response): Promise<T> {
 }
 
 export async function fetchHealth(): Promise<HealthResponse> {
-  const res = await fetch(`${API_BASE}/api/health`);
+  const res = await fetch(`${API}/api/health`);
   return parseJsonOrThrow<HealthResponse>(res);
 }
 
@@ -69,7 +70,7 @@ export async function loginAdmin(
   email: string,
   password: string
 ): Promise<{ token: string; email: string }> {
-  const res = await fetch(`${API_BASE}/api/login`, {
+  const res = await fetch(`${API}/api/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email, password }),
@@ -80,7 +81,7 @@ export async function loginAdmin(
 }
 
 export async function checkSession(): Promise<{ email: string }> {
-  const res = await fetch(`${API_BASE}/api/me`, {
+  const res = await fetch(`${API}/api/me`, {
     headers: authHeaders(),
   });
   return parseJsonOrThrow<{ email: string }>(res);
@@ -91,7 +92,7 @@ export async function startGeneration(
   prompt: string
 ): Promise<JobResponse> {
   const endpoint = type === "image" ? "/api/image" : "/api/animation";
-  const res = await fetch(`${API_BASE}${endpoint}`, {
+  const res = await fetch(`${API}${endpoint}`, {
     method: "POST",
     headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({ prompt }),
@@ -100,14 +101,14 @@ export async function startGeneration(
 }
 
 export async function fetchJobStatus(jobId: string): Promise<JobResponse> {
-  const res = await fetch(`${API_BASE}/api/jobs/${encodeURIComponent(jobId)}`, {
+  const res = await fetch(`${API}/api/jobs/${encodeURIComponent(jobId)}`, {
     headers: authHeaders(),
   });
   return parseJsonOrThrow<JobResponse>(res);
 }
 
 export async function triggerWarmup(): Promise<{ status: string; provider: string }> {
-  const res = await fetch(`${API_BASE}/api/warmup`, {
+  const res = await fetch(`${API}/api/warmup`, {
     method: "POST",
     headers: authHeaders(),
   });
@@ -118,7 +119,7 @@ export function resolveFileUrl(fileUrl: string): string {
   const base =
     fileUrl.startsWith("http://") || fileUrl.startsWith("https://")
       ? fileUrl
-      : `${API_BASE}${fileUrl}`;
+      : `${API}${fileUrl}`;
   const token = getToken();
   if (!token) return base;
   const sep = base.includes("?") ? "&" : "?";
