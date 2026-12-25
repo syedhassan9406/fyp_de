@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MotionConfig, motion } from "framer-motion";
 import {
-  UnauthorizedError,
-  checkSession,
-  clearToken,
+  clearAuthToken,
+  fetchCurrentUser,
   fetchHealth,
   fetchJobStatus,
-  getToken,
+  getAuthToken,
+  logoutAdmin,
   startGeneration,
   triggerWarmup,
 } from "./api";
@@ -14,9 +14,10 @@ import { Footer } from "./components/Footer";
 import { Header } from "./components/Header";
 import { LoginView } from "./components/LoginView";
 import { RecentResults } from "./components/RecentResults";
+import { SolveFromPhoto } from "./components/SolveFromPhoto";
 import { ToolPanel } from "./components/ToolPanel";
 import { computeStageIndex } from "./stages";
-import { JobResponse, RecentResult, ToolType } from "./types";
+import { JobResponse, MainTabType, RecentResult, ToolType } from "./types";
 
 interface ToolState {
   prompt: string;
@@ -47,11 +48,10 @@ const INITIAL_TOOL_STATE: Record<ToolType, ToolState> = {
 };
 
 export function App() {
-  const [activeTab, setActiveTab] = useState<ToolType>("image");
+  const [activeTab, setActiveTab] = useState<MainTabType>("image");
   const [provider, setProvider] = useState<"mock" | "modal" | null>(null);
-  const [authChecked, setAuthChecked] = useState(false);
-  const [adminEmail, setAdminEmail] = useState<string | null>(null);
-
+  const [authEmail, setAuthEmail] = useState<string | null>(null);
+  const [authChecking, setAuthChecking] = useState<boolean>(true);
   const [tools, setTools] =
     useState<Record<ToolType, ToolState>>(INITIAL_TOOL_STATE);
   const [recentResults, setRecentResults] = useState<RecentResult[]>([]);
@@ -87,42 +87,38 @@ export function App() {
     }
   }, []);
 
-  const handleLogout = useCallback(() => {
-    clearToken();
-    stopTimers("image");
-    stopTimers("animation");
-    setAdminEmail(null);
-    setTools(INITIAL_TOOL_STATE);
-    setRecentResults([]);
-    setWarmupState("idle");
-    setWarmupSeconds(0);
-    setWarmupError(null);
-  }, [stopTimers]);
-
   useEffect(() => {
     fetchHealth()
       .then((res) => setProvider(res.provider))
       .catch(() => setProvider(null));
 
-    const token = getToken();
-    if (!token) {
-      setAuthChecked(true);
-      return;
+    const token = getAuthToken();
+    if (token) {
+      fetchCurrentUser()
+        .then((res) => setAuthEmail(res.email))
+        .catch(() => {
+          clearAuthToken();
+          setAuthEmail(null);
+        })
+        .finally(() => setAuthChecking(false));
+    } else {
+      setAuthChecking(false);
     }
-
-    checkSession()
-      .then((res) => setAdminEmail(res.email))
-      .catch(() => {
-        clearToken();
-        setAdminEmail(null);
-      })
-      .finally(() => setAuthChecked(true));
 
     return () => {
       stopTimers("image");
       stopTimers("animation");
     };
   }, [stopTimers]);
+
+  const handleLogout = () => {
+    stopTimers("image");
+    stopTimers("animation");
+    logoutAdmin();
+    setAuthEmail(null);
+    setTools(INITIAL_TOOL_STATE);
+    setRecentResults([]);
+  };
 
   useEffect(() => {
     if (warmupState !== "warming") return;
@@ -145,10 +141,6 @@ export function App() {
       setWarmupSeconds(0);
       setWarmupState("warming");
     } catch (err) {
-      if (err instanceof UnauthorizedError) {
-        handleLogout();
-        return;
-      }
       setWarmupError(
         err instanceof Error ? err.message : "Could not reach backend."
       );
@@ -262,18 +254,12 @@ export function App() {
               };
             });
           }
-        } catch (err) {
-          if (err instanceof UnauthorizedError) {
-            handleLogout();
-          }
+        } catch {
+          // Transient polling network hiccup
         }
       }, 2000);
     } catch (err) {
       stopTimers(type);
-      if (err instanceof UnauthorizedError) {
-        handleLogout();
-        return;
-      }
       setTools((prev) => ({
         ...prev,
         [type]: {
@@ -344,26 +330,24 @@ export function App() {
     }));
   };
 
-  const isAuthenticated = Boolean(adminEmail);
-
   return (
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen bg-bg text-ink">
         <Header
           provider={provider}
-          isAuthenticated={isAuthenticated}
           warmupState={warmupState}
           warmupSeconds={warmupSeconds}
           warmupError={warmupError}
           onWarmup={handleWarmup}
+          userEmail={authEmail}
           onLogout={handleLogout}
         />
 
         <main className="mx-auto max-w-5xl px-4 pt-8 sm:px-6">
-          {!authChecked ? (
-            <p className="text-sm text-muted">Checking session...</p>
-          ) : !isAuthenticated ? (
-            <LoginView onSuccess={(email) => setAdminEmail(email)} />
+          {authChecking ? (
+            <p className="text-base text-muted">Checking session...</p>
+          ) : !authEmail ? (
+            <LoginView onSuccess={(email) => setAuthEmail(email)} />
           ) : (
             <div className="max-w-[760px]">
               <div className="mb-7">
@@ -401,42 +385,59 @@ export function App() {
                 >
                   Animation
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("solve")}
+                  className={`-mb-px pb-3 text-base font-semibold transition-colors ${
+                    activeTab === "solve"
+                      ? "border-b-[3px] border-green text-ink"
+                      : "border-b-[3px] border-transparent text-muted hover:text-ink"
+                  }`}
+                >
+                  Solve from photo
+                </button>
               </div>
 
+              {/* Immediate tab switch without AnimatePresence mode="wait" so it never stalls blank */}
               <motion.div
                 key={activeTab}
                 initial={{ opacity: 0.4 }}
                 animate={{ opacity: 1 }}
                 transition={{ duration: 0.15 }}
               >
-                <ToolPanel
-                  type={activeTab}
-                  prompt={tools[activeTab].prompt}
-                  onPromptChange={(val) =>
-                    setTools((prev) => ({
-                      ...prev,
-                      [activeTab]: {
-                        ...prev[activeTab],
-                        prompt: val,
-                        submitError: null,
-                      },
-                    }))
-                  }
-                  isRunning={tools[activeTab].isRunning}
-                  stageIndex={tools[activeTab].stageIndex}
-                  elapsedSeconds={tools[activeTab].elapsedSeconds}
-                  job={tools[activeTab].job}
-                  submitError={tools[activeTab].submitError}
-                  onGenerate={() => handleGenerate(activeTab)}
-                  onCancel={() => handleCancel(activeTab)}
-                  onReset={() => handleReset(activeTab)}
-                />
+                {activeTab === "solve" ? (
+                  <SolveFromPhoto />
+                ) : (
+                  <ToolPanel
+                    type={activeTab}
+                    prompt={tools[activeTab].prompt}
+                    onPromptChange={(val) =>
+                      setTools((prev) => ({
+                        ...prev,
+                        [activeTab]: {
+                          ...prev[activeTab],
+                          prompt: val,
+                          submitError: null,
+                        },
+                      }))
+                    }
+                    isRunning={tools[activeTab].isRunning}
+                    stageIndex={tools[activeTab].stageIndex}
+                    elapsedSeconds={tools[activeTab].elapsedSeconds}
+                    job={tools[activeTab].job}
+                    submitError={tools[activeTab].submitError}
+                    onGenerate={() => handleGenerate(activeTab)}
+                    onCancel={() => handleCancel(activeTab)}
+                    onReset={() => handleReset(activeTab)}
+                  />
+                )}
               </motion.div>
             </div>
           )}
         </main>
 
-        {isAuthenticated && (
+        {authEmail && (
           <RecentResults items={recentResults} onSelect={handleSelectRecent} />
         )}
 

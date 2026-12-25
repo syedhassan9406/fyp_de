@@ -1,90 +1,94 @@
-import { HealthResponse, JobResponse, ToolType } from "./types";
+import {
+  HealthResponse,
+  JobResponse,
+  LoginResponse,
+  PhotoJobStatusResponse,
+  SolveQuality,
+  ToolType,
+} from "./types";
 
-export const API = (
-  import.meta.env.VITE_API_URL || "http://localhost:8000"
+export const API_BASE = (
+  import.meta.env.VITE_BACKEND_URL ||
+  import.meta.env.VITE_API_URL ||
+  "http://localhost:8000"
 ).replace(/\/+$/, "");
 
-const TOKEN_KEY = "eduai-token";
+const AUTH_TOKEN_KEY = "eduai_auth_token";
 
-export class UnauthorizedError extends Error {
-  constructor(message = "Admin sign-in required.") {
-    super(message);
-    this.name = "UnauthorizedError";
-  }
-}
-
-export function getToken(): string | null {
+export function getAuthToken(): string | null {
   try {
-    return localStorage.getItem(TOKEN_KEY);
+    return localStorage.getItem(AUTH_TOKEN_KEY);
   } catch {
     return null;
   }
 }
 
-export function setToken(token: string): void {
+export function setAuthToken(token: string): void {
   try {
-    localStorage.setItem(TOKEN_KEY, token);
+    localStorage.setItem(AUTH_TOKEN_KEY, token);
   } catch {
-    // ignore storage errors
+    // Ignore storage errors
   }
 }
 
-export function clearToken(): void {
+export function clearAuthToken(): void {
   try {
-    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(AUTH_TOKEN_KEY);
   } catch {
-    // ignore storage errors
+    // Ignore storage errors
   }
 }
 
 function authHeaders(extra?: Record<string, string>): Record<string, string> {
-  const headers: Record<string, string> = { ...(extra || {}) };
-  const token = getToken();
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
-  return headers;
+  const token = getAuthToken();
+  return {
+    ...(extra || {}),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
 }
 
 async function parseJsonOrThrow<T>(res: Response): Promise<T> {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
+    if (res.status === 401) {
+      clearAuthToken();
+    }
     const message =
       (data && (data.error || data.detail)) ||
       `Request failed with status ${res.status}`;
-    if (res.status === 401) {
-      clearToken();
-      throw new UnauthorizedError(message);
-    }
     throw new Error(message);
   }
   return data as T;
 }
 
-export async function fetchHealth(): Promise<HealthResponse> {
-  const res = await fetch(`${API}/api/health`);
-  return parseJsonOrThrow<HealthResponse>(res);
-}
-
 export async function loginAdmin(
   email: string,
   password: string
-): Promise<{ token: string; email: string }> {
-  const res = await fetch(`${API}/api/login`, {
+): Promise<LoginResponse> {
+  const res = await fetch(`${API_BASE}/api/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email, password }),
   });
-  const data = await parseJsonOrThrow<{ token: string; email: string }>(res);
-  setToken(data.token);
+  const data = await parseJsonOrThrow<LoginResponse>(res);
+  setAuthToken(data.token);
   return data;
 }
 
-export async function checkSession(): Promise<{ email: string }> {
-  const res = await fetch(`${API}/api/me`, {
+export async function fetchCurrentUser(): Promise<{ email: string }> {
+  const res = await fetch(`${API_BASE}/api/auth/me`, {
     headers: authHeaders(),
   });
   return parseJsonOrThrow<{ email: string }>(res);
+}
+
+export function logoutAdmin(): void {
+  clearAuthToken();
+}
+
+export async function fetchHealth(): Promise<HealthResponse> {
+  const res = await fetch(`${API_BASE}/api/health`);
+  return parseJsonOrThrow<HealthResponse>(res);
 }
 
 export async function startGeneration(
@@ -92,7 +96,7 @@ export async function startGeneration(
   prompt: string
 ): Promise<JobResponse> {
   const endpoint = type === "image" ? "/api/image" : "/api/animation";
-  const res = await fetch(`${API}${endpoint}`, {
+  const res = await fetch(`${API_BASE}${endpoint}`, {
     method: "POST",
     headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({ prompt }),
@@ -101,14 +105,14 @@ export async function startGeneration(
 }
 
 export async function fetchJobStatus(jobId: string): Promise<JobResponse> {
-  const res = await fetch(`${API}/api/jobs/${encodeURIComponent(jobId)}`, {
+  const res = await fetch(`${API_BASE}/api/jobs/${encodeURIComponent(jobId)}`, {
     headers: authHeaders(),
   });
   return parseJsonOrThrow<JobResponse>(res);
 }
 
 export async function triggerWarmup(): Promise<{ status: string; provider: string }> {
-  const res = await fetch(`${API}/api/warmup`, {
+  const res = await fetch(`${API_BASE}/api/warmup`, {
     method: "POST",
     headers: authHeaders(),
   });
@@ -116,12 +120,65 @@ export async function triggerWarmup(): Promise<{ status: string; provider: strin
 }
 
 export function resolveFileUrl(fileUrl: string): string {
-  const base =
+  const baseUrl =
     fileUrl.startsWith("http://") || fileUrl.startsWith("https://")
       ? fileUrl
-      : `${API}${fileUrl}`;
-  const token = getToken();
-  if (!token) return base;
-  const sep = base.includes("?") ? "&" : "?";
-  return `${base}${sep}token=${encodeURIComponent(token)}`;
+      : `${API_BASE}${fileUrl}`;
+  const token = getAuthToken();
+  if (!token) return baseUrl;
+  const sep = baseUrl.includes("?") ? "&" : "?";
+  return `${baseUrl}${sep}token=${encodeURIComponent(token)}`;
+}
+
+export async function startOcrJob(file: File): Promise<{ job_id: string }> {
+  const formData = new FormData();
+  formData.append("file", file);
+  const res = await fetch(`${API_BASE}/api/ocr`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: formData,
+  });
+  return parseJsonOrThrow<{ job_id: string }>(res);
+}
+
+export async function startSolveJob(
+  problem: string,
+  quality: SolveQuality
+): Promise<{ job_id: string }> {
+  const res = await fetch(`${API_BASE}/api/solve`, {
+    method: "POST",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ problem, quality }),
+  });
+  return parseJsonOrThrow<{ job_id: string }>(res);
+}
+
+export async function fetchPhotoJobStatus(
+  jobId: string
+): Promise<PhotoJobStatusResponse> {
+  const res = await fetch(`${API_BASE}/api/jobs/${encodeURIComponent(jobId)}`, {
+    headers: authHeaders(),
+  });
+  return parseJsonOrThrow<PhotoJobStatusResponse>(res);
+}
+
+export async function cancelPhotoJob(
+  jobId: string
+): Promise<{ status: string; job_id: string }> {
+  const res = await fetch(
+    `${API_BASE}/api/jobs/${encodeURIComponent(jobId)}/cancel`,
+    {
+      method: "POST",
+      headers: authHeaders(),
+    }
+  );
+  return parseJsonOrThrow<{ status: string; job_id: string }>(res);
+}
+
+export async function fetchSampleSolutionText(): Promise<string> {
+  const res = await fetch("/sample-solution.txt");
+  if (!res.ok) {
+    throw new Error("Could not load sample solution text.");
+  }
+  return res.text();
 }

@@ -2,21 +2,21 @@ import { formatTimer } from "../stages";
 
 interface HeaderProps {
   provider: "mock" | "modal" | null;
-  isAuthenticated: boolean;
   warmupState: "idle" | "warming" | "ready";
   warmupSeconds: number;
   warmupError: string | null;
   onWarmup: () => void;
-  onLogout: () => void;
+  userEmail?: string | null;
+  onLogout?: () => void;
 }
 
 export function Header({
   provider,
-  isAuthenticated,
   warmupState,
   warmupSeconds,
   warmupError,
   onWarmup,
+  userEmail,
   onLogout,
 }: HeaderProps) {
   const remainingSeconds = Math.max(0, 8 * 60 - warmupSeconds);
@@ -36,7 +36,7 @@ export function Header({
             )}
           </div>
 
-          {isAuthenticated && (
+          {userEmail && (
             <div className="flex flex-col items-start sm:items-end gap-1">
               <div className="flex flex-wrap items-center gap-3">
                 {warmupState !== "idle" && (
@@ -56,13 +56,15 @@ export function Header({
                   Warm up GPUs
                 </button>
 
-                <button
-                  type="button"
-                  onClick={onLogout}
-                  className="text-sm text-white/85 underline underline-offset-4 hover:text-white"
-                >
-                  Sign out
-                </button>
+                {onLogout && (
+                  <button
+                    type="button"
+                    onClick={onLogout}
+                    className="rounded-[4px] border border-white/50 bg-transparent px-3 py-1.5 text-sm font-medium text-white/90 transition-colors hover:bg-white/10 hover:text-white"
+                  >
+                    Sign out
+                  </button>
+                )}
               </div>
               <p className="text-xs text-white/75">
                 Click 5 minutes before the demo so results are fast.

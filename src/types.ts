@@ -1,4 +1,6 @@
 export type ToolType = "image" | "animation";
+export type MainTabType = ToolType | "solve";
+export type SolveQuality = "l" | "m";
 
 export type JobStatus = "queued" | "running" | "done" | "failed";
 
@@ -28,4 +30,21 @@ export interface RecentResult {
 
 export interface HealthResponse {
   provider: "mock" | "modal";
+}
+
+export interface LoginResponse {
+  token: string;
+  email: string;
+}
+
+export interface PhotoJobStatusResponse {
+  status: "running" | "done" | "failed";
+  text?: string;
+  formula?: string;
+  solution?: string;
+  code?: string;
+  attempts?: number;
+  file_url?: string;
+  error?: string;
+  detail?: string;
 }
