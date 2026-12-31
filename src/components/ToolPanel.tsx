@@ -11,10 +11,11 @@ const EXAMPLE_PROMPTS: Record<ToolType, string[]> = {
     "Students collaborating around a futuristic robotics lab table",
   ],
   animation: [
-    "Explain the Pythagorean theorem visually",
-    "Show how a derivative is the slope of a tangent line",
-    "Visualize the area of a circle as r squared times pi",
-    "Animate bubble sort on 6 numbers",
+    "Explain eigenvectors with a linear transformation: show a plane, apply the matrix [[2,1],[1,2]], and show which vectors keep their direction",
+    "Show how a derivative is the slope of a tangent line using a moving secant on y = x squared / 4",
+    "Show why the area of a circle is pi r squared by rearranging 16 sectors into a rectangle",
+    "Prove the Pythagorean theorem with squares on a 3-4-5 triangle",
+    "Animate bubble sort on 5, 2, 9, 1, 7, 3",
   ],
 };
 
